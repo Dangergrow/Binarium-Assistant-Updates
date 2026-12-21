@@ -1,0 +1,43 @@
+name: Publish public update
+on:
+  push:
+    branches: [main]
+    paths: ['.github/release.json']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: windows-release
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'Dangergrow/Binarium-Assistant-Updates' && github.ref == 'refs/heads/main' && github.event.repository.private == false
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify update inventory and build migration kit
+        run: python .github/publish.py build
+      - name: Verify all artifacts and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python .github/publish.py publish
+      - name: Confirm anonymous client access
+        run: python .github/anonymous.py
+  client:
+    needs: publish
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Test shipped anonymous client and progress on Windows
+        run: |
+          $python = Get-ChildItem "$env:RUNNER_TOOL_CACHE\Python\3.12.*\x64\python.exe" | Select-Object -First 1
+          if (-not $python) { throw 'CPython 3.12 missing' }
+          & $python.FullName -I .github/client_smoke.py
