@@ -42,6 +42,11 @@ def build():
 def gh(*args):
     return subprocess.check_output(['gh',*args],encoding='utf-8').strip()
 def publish():
+    portable=out/f'BinariumAssistant-{tag}-Full-Windows-x64.zip'
+    checksum=portable.with_suffix('.zip.sha256')
+    check(checksum.read_text().strip()==sha(portable)+'  '+portable.name,'portable digest')
+    assets.extend([portable,checksum])
+    hashes.write_bytes(''.join(f'{sha(f)}  {f.name}\n' for f in assets if f!=hashes).encode())
     check(os.environ['GITHUB_REPOSITORY']==repo and os.environ['GITHUB_REF']=='refs/heads/main','wrong repository')
     check(gh('repo','view',repo,'--json','visibility','--jq','.visibility')=='PUBLIC','not public')
     ref=os.environ['GITHUB_SHA']

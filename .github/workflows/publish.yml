@@ -18,8 +18,22 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Verify update inventory and build migration kit
+      - name: Verify update inventory
         run: python .github/publish.py build
+      - name: Read runtime revision
+        id: runtime
+        shell: pwsh
+        run: |
+          $cfg = Get-Content .github/portable.json -Raw | ConvertFrom-Json
+          if ($cfg.runtime_commit -notmatch '^[0-9a-f]{40}$') { throw 'runtime revision' }
+          "ref=$($cfg.runtime_commit)" >> $env:GITHUB_OUTPUT
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ steps.runtime.outputs.ref }}
+          path: dependencies
+          persist-credentials: false
+      - name: Build, extract into a clean folder and test on Windows
+        run: python .github/portable.py build
       - name: Verify all artifacts and publish
         env:
           GH_TOKEN: ${{ github.token }}

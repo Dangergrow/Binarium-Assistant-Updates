@@ -1,8 +1,5 @@
 name: Build and attach full Windows x64 archive
 on:
-  push:
-    branches: [main]
-    paths: ['.github/portable.json', '.github/portable.py', '.github/workflows/portable.yml', 'portable/application.zip']
   workflow_dispatch:
 permissions:
   contents: write
