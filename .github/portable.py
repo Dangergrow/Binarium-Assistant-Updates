@@ -1,0 +1,104 @@
+"""Publish a full install alongside an existing client update. Never clobber assets."""
+import hashlib,json,os,re,sys,shutil,subprocess,tempfile,time,urllib.request,zipfile
+from pathlib import Path
+root=Path(__file__).resolve().parents[1]
+os.chdir(root)
+cfg=json.loads(Path('.github/portable.json').read_bytes())
+v=cfg['version']
+repo='Dangergrow/Binarium-Assistant-Updates'
+tag='v'+v
+out=Path('out')
+full=out/f'BinariumAssistant-{tag}-Full-Windows-x64.zip'
+hashes=full.with_suffix('.zip.sha256')
+def check(ok,why):
+    if not ok:raise RuntimeError(why)
+def sha(f):
+    with open(f,'rb') as stream:return hashlib.file_digest(stream,'sha256').hexdigest()
+check(re.fullmatch(r'\d+\.\d+\.\d+',v),'version')
+def build():
+    check(os.name=='nt','Windows required')
+    source=Path('portable/application.zip')
+    check(sha(source)==cfg['application'],'application hash')
+    out.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory() as td:
+        folder=Path(td).resolve()
+        runtime=folder/'runtime.zip'
+        with runtime.open('wb') as f:
+            for part in sorted(Path('dependencies/runtime-parts').glob('*.part')):
+                with part.open('rb') as r:shutil.copyfileobj(r,f)
+        check(sha(runtime)==cfg['runtime'],'runtime hash')
+        with zipfile.ZipFile(full,'w',zipfile.ZIP_DEFLATED,compresslevel=5) as z:
+            for arc in (runtime,source):
+                with zipfile.ZipFile(arc) as src:
+                    for n in src.namelist():
+                        check(not n.startswith('/') and '..' not in n and ':' not in n and chr(92) not in n,'unsafe path')
+                        check(n.startswith('runtime/')==(arc==runtime),'misplaced runtime')
+                        zi=zipfile.ZipInfo('BinariumAssistant/'+n,(2026,1,1,0,0,0))
+                        zi.create_system=3
+                        zi.external_attr=0o100644<<16
+                        zi.compress_type=zipfile.ZIP_DEFLATED
+                        with src.open(n) as i,z.open(zi,'w') as o:shutil.copyfileobj(i,o)
+        with zipfile.ZipFile(full) as z:
+            check(len(set(z.namelist()))==len(z.namelist()),'duplicate entries')
+            z.extractall(folder)
+        app=folder/'BinariumAssistant'
+        inventory=json.loads((app/'managed.json').read_bytes())
+        check((app/'memory17.json').read_bytes()==b'[]','history')
+        check((app/'release.txt').read_text().strip()==v,'wrong version')
+        check((app/'Start.cmd').is_file() and (app/'runtime/pythonw.exe').is_file(),'launcher')
+        for n,h in inventory.items():check(sha(app/n)==h,n)
+        profile=folder/'profile'
+        env=dict(os.environ,PYTHONUTF8='1',PYTHONDONTWRITEBYTECODE='1',LOCALAPPDATA=str(profile),
+            OPENBLAS_NUM_THREADS='1',OMP_NUM_THREADS='1',TCL_LIBRARY=str(app/'runtime/tcl/tcl8.6'),
+            TK_LIBRARY=str(app/'runtime/tcl/tk8.6'))
+        def run(*cmd):
+            subprocess.run([str(app/'runtime/python.exe'),*cmd],cwd=app,env=env,check=True,timeout=420)
+        run('-c',"""import tkinter as tk, desktop, update_client as c, update_worker as w
+w.current(w.ROOT)
+root=tk.Tk()
+ui=desktop.App(root)
+ui.updates.handle('upd-open')
+ui.paint()
+root.update_idletasks()
+assert ui.v['update_page'] and not ui.v['running'] and ui.updates.v['auto']
+assert not ui.v['real'] and not ui.v['demo']
+ui.close()
+print('Clean UI and update page OK',c.VERSION)""")
+        run('-c',"""import update_client as c
+assert c.latest() is None
+print('Anonymous check OK',c.REPO,c.VERSION)""")
+        for script in ('test_update.pyc','selftest.pyc','quality18.pyc'):run(script)
+    hashes.write_bytes((sha(full)+'  '+full.name+chr(10)).encode())
+    print(hashes.read_text(),flush=True)
+def gh(*args):
+    return subprocess.check_output(['gh',*args],encoding='utf-8').strip()
+def publish():
+    check(os.environ['GITHUB_REPOSITORY']==repo and os.environ['GITHUB_REF']=='refs/heads/main','wrong repository')
+    check(gh('api',f'repos/{repo}/commits/main','--jq','.sha')==os.environ['GITHUB_SHA'],'outdated build')
+    r=json.loads(gh('api',f'repos/{repo}/releases/latest'))
+    check(r['tag_name']==tag and not r['draft'] and not r['prerelease'],'wrong release')
+    old={a['name']:a['digest'] for a in r['assets']}
+    for f in (full,hashes):
+        if f.name in old:check('sha256:'+sha(f)==old[f.name],'asset already published with a different digest')
+        else:gh('release','upload',tag,str(f),'--repo',repo)
+    gh('release','edit',tag,'--repo',repo,'--notes-file','NOTES.md')
+def verify():
+    for delay in (3,10,20,40):
+        try:
+            url=f'https://api.github.com/repos/{repo}/releases/latest'
+            with urllib.request.urlopen(url,timeout=60) as f:r=json.load(f)
+            check(r['tag_name']==tag and full.name in r['body'],'missing release')
+            for item in (full,hashes):
+                a=next(x for x in r['assets'] if x['name']==item.name)
+                check(a['size']==item.stat().st_size and a['digest']=='sha256:'+sha(item),'asset hash')
+                with urllib.request.urlopen(a['browser_download_url'],timeout=120) as f:
+                    h=hashlib.sha256()
+                    while block:=f.read(1024*1024):h.update(block)
+                check(h.hexdigest()==sha(item),'download failed')
+                print('Anonymous download OK',item.name,a['size'],h.hexdigest())
+            return
+        except Exception as exc:
+            print(type(exc).__name__,getattr(exc,'code',''))
+            time.sleep(delay)
+    raise RuntimeError('Anonymous verification failed')
+if __name__=='__main__':{'build':build,'publish':publish,'verify':verify}[sys.argv[1]]()

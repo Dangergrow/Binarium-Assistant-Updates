@@ -1,0 +1,40 @@
+name: Build and attach full Windows x64 archive
+on:
+  push:
+    branches: [main]
+    paths: ['.github/portable.json', '.github/portable.py', '.github/workflows/portable.yml', 'portable/application.zip']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: windows-full
+  cancel-in-progress: false
+jobs:
+  portable:
+    if: github.repository == 'Dangergrow/Binarium-Assistant-Updates' && github.ref == 'refs/heads/main' && github.event.repository.private == false
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Read runtime revision
+        id: runtime
+        shell: pwsh
+        run: |
+          $cfg = Get-Content .github/portable.json -Raw | ConvertFrom-Json
+          if ($cfg.runtime_commit -notmatch '^[0-9a-f]{40}$') { throw 'runtime revision' }
+          "ref=$($cfg.runtime_commit)" >> $env:GITHUB_OUTPUT
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ steps.runtime.outputs.ref }}
+          path: dependencies
+          persist-credentials: false
+      - name: Build, extract into a clean folder and test on Windows
+        run: python .github/portable.py build
+      - name: Attach verified portable archive without replacing any release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python .github/portable.py publish
+      - name: Verify the public download without credentials
+        run: python .github/portable.py verify
