@@ -14,7 +14,7 @@ with tempfile.TemporaryDirectory() as td:
     import update_client as client
     assert client.VERSION==meta['version']
     assert client.latest() is None
-    client.VERSION='18.1.2'
+    client.VERSION='19.0.0'
     info=client.latest()
     assert info[0]==meta and info[2]
     progress=[]
