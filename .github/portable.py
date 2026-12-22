@@ -68,6 +68,43 @@ print('Clean UI and update page OK',c.VERSION)""")
 assert c.latest() is None
 print('Anonymous check OK',c.REPO,c.VERSION)""")
         for script in ('test_update.pyc','selftest.pyc','quality18.pyc'):run(script)
+        # Exercise the separate repair archive in an isolated installation, before publishing.
+        repair=out/f'BinariumAssistant-{tag}-FixUpdate.zip'
+        if v=='20.0.1' and repair.exists():
+            old=folder/'Version 19'
+            with zipfile.ZipFile('payload/BinariumAssistant-v19.0.0-app.zip') as archive:
+                archive.extractall(old)
+            registry=json.loads((old/'managed.json').read_bytes())
+            for name in registry:
+                if not (old/name).exists():
+                    (old/name).parent.mkdir(parents=True,exist_ok=True)
+                    shutil.copyfile(app/name,old/name)
+                    registry[name]=sha(old/name)
+            (old/'managed.json').write_text(json.dumps(registry,sort_keys=True,indent=2),encoding='utf-8')
+            with zipfile.ZipFile(repair) as z:z.extractall(old)
+            (app/'runtime').rename(old/'runtime')
+            app=old
+            env.update(LOCALAPPDATA=str(folder/'clean19'),TCL_LIBRARY=str(old/'runtime/tcl/tcl8.6'),
+                       TK_LIBRARY=str(old/'runtime/tcl/tk8.6'))
+            run('-c',"""import update_worker as w, runpy
+from journal import Journal
+w.DATA.mkdir(parents=True,exist_ok=True)
+j=Journal(w.DATA)
+p=w.DATA/'open.json'
+p.write_bytes(b'["EUR/USD"]')
+try:w.ensure_safe(j.db,w.DATA)
+except ValueError as exc:assert 'блокировка открытой сделки' in str(exc)
+else:raise AssertionError('Expected v19 lock')
+j.db.close()
+initial=w.current(w.ROOT)
+install=runpy.run_path(str(w.ROOT/'Fix2001/install.py'))['install']
+assert not install(w,lambda msg:False)
+assert w.current(w.ROOT)==initial
+assert install(w,lambda msg:'EUR/USD' in msg)
+assert w.current(w.ROOT)['release.txt'].strip()==b'20.0.1'
+assert w.load_copy(w.ROOT,w.STORE/'previous/app')==initial
+assert p.read_bytes()==b'["EUR/USD"]'
+print('Windows FixUpdate 19.0.0 -> 20.0.1 OK')""")
     hashes.write_bytes((sha(full)+'  '+full.name+chr(10)).encode())
     print(hashes.read_text(),flush=True)
 def gh(*args):

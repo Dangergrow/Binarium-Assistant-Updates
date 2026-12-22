@@ -20,7 +20,8 @@ repo='Dangergrow/Binarium-Assistant-Updates'
 out=Path('out')
 full=out/f'BinariumAssistant-{tag}-Upgrade.zip'
 hashes=out/'SHA256SUMS.txt'
-assets=([full] if v=="18.1.1" else [])+[small,meta,hashes]
+repair=out/f'BinariumAssistant-{tag}-FixUpdate.zip'
+assets=([full] if v=="18.1.1" else [repair] if v=="20.0.1" else [])+[small,meta,hashes]
 
 def build():
     if out.exists():shutil.rmtree(out)
@@ -31,6 +32,11 @@ def build():
             check(re.fullmatch(r'[A-Za-z0-9_-]+\.(?:pyc|cmd)',n) or n in ('release.txt','managed.json','README.txt','whatsnew.txt','fonts/OFL.txt','tessdata/COPYRIGHT.txt'),'unsafe file')
             check(hashlib.sha256(z.read(n)).hexdigest()==m['files'][n],n)
         check(z.read('release.txt').decode().strip()==v,'release')
+    if v=='20.0.1':
+        with zipfile.ZipFile(repair,'w',zipfile.ZIP_DEFLATED) as z:
+            z.write('installer/FixUpdate.cmd','FixUpdate.cmd')
+            z.writestr('Fix2001/install.py',Path('installer/fix2001.py').read_bytes().replace(b'MANIFEST_DIGEST',cfg['manifest'].encode()))
+            for f in (small,meta):z.write(f,'Fix2001/'+f.name)
     if v=='18.1.1':
         with zipfile.ZipFile(full,'w',zipfile.ZIP_DEFLATED) as z:
             z.write('installer/Upgrade.cmd','Upgrade.cmd')

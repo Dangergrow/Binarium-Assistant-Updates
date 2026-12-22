@@ -3,7 +3,7 @@ import json,urllib.request,time,hashlib
 from pathlib import Path
 url='https://api.github.com/repos/Dangergrow/Binarium-Assistant-Updates/releases'
 def read(suffix):
-    req=urllib.request.Request(url+suffix,headers={'Accept':'application/vnd.github+json' if suffix=='/latest' else 'application/octet-stream','User-Agent':'BinariumAssistant/20.0.0'})
+    req=urllib.request.Request(url+suffix,headers={'Accept':'application/vnd.github+json' if suffix=='/latest' else 'application/octet-stream','User-Agent':'BinariumAssistant/20.0.1'})
     with urllib.request.urlopen(req,timeout=120) as r:return r.read()
 for delay in [2,5,10,20,40]:
     try:
