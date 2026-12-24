@@ -1,6 +1,7 @@
 {
-  "version": "21.0.0",
+  "version": "22.0.0",
   "runtime_commit": "3cffec48d3e897037d748c376be7653ac1f33c4b",
   "runtime": "709955d79d788e69dd6db02aa7c74bdf798a9b17f4248fde2281c03bac9b6862",
-  "application": "22342b634293d4f6741ac561bb874b7194e2f32adee8566bc4723bc2ed892d45"
+  "application": "22342b634293d4f6741ac561bb874b7194e2f32adee8566bc4723bc2ed892d45",
+  "inventory": "2b0e5d2b8b3043739070b9109268599a9f5d624233a192272a9416f1c99c510d"
 }

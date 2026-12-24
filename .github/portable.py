@@ -15,6 +15,41 @@ def check(ok,why):
 def sha(f):
     with open(f,'rb') as stream:return hashlib.file_digest(stream,'sha256').hexdigest()
 check(re.fullmatch(r'\d+\.\d+\.\d+',v),'version')
+def assemble(base,destination):
+    # All static resources come from the previously published clean package.
+    # No local profile, external input or private repository is consulted.
+    meta=json.loads(Path('payload/update.json').read_bytes())
+    check(meta['version']==v and meta['asset']==f'BinariumAssistant-v{v}-app.zip','update version')
+    small=Path('payload')/meta['asset']
+    check(sha(small)==meta['sha256'],'delta')
+    allowed={'account_shapes.npz','context.json','demo_labels.npy','entry.wav','fixtures18.npz',
+             'fonts/Inter_400Regular.ttf','fonts/Inter_700Bold.ttf','glyphs18.npz','memory17.json',
+             'shapes.npz','tessdata/eng.traineddata'}
+    check(set(meta['reuse'])==allowed,'unexpected resources')
+    digest=lambda b:hashlib.sha256(b).hexdigest()
+    with zipfile.ZipFile(small) as z:
+        check(sorted(z.namelist())==sorted(set(meta['files'])-allowed),'delta members')
+        code={n:z.read(n) for n in z.namelist() if n!='managed.json'}
+        check(all(digest(b)==meta['files'][n] for n,b in code.items()),'file integrity')
+    with zipfile.ZipFile(base) as z:
+        for n in allowed:
+            data=z.read(n)
+            if n=='memory17.json':check(data==b'[]','nonempty memory')
+            elif n=='fixtures18.npz':check(digest(data)=='50283e12c57a26b4fbea8eb459795376b4940d9a548b6660f0d4c839619b45ac','public fixtures')
+            else:check(digest(data)==meta['files'][n],n)
+            code[n]=data
+    code['README.txt']=('Binarium Assistant '+v+' · Windows x64\n\n'
+        'Распакуй папку BinariumAssistant целиком и запусти Start.cmd. Отдельная установка Python не нужна.\n'
+        'Обновления проверяются при запуске и каждый час. Установка через «Обновления» в боковом меню.\n'
+        'Перед установкой останови наблюдение и проверь отсутствие открытых сделок.\n'
+        'Профиль и журнал находятся в %LOCALAPPDATA%\\BinariumAssistant. Личные сделки в архив не входят.\n'
+        'Для автономной проверки используй Check.cmd и VisionCheck.cmd.\n'
+        'Торговля связана с риском потерь.\n').encode('utf-8-sig')
+    code['managed.json']=json.dumps({n:digest(b) for n,b in code.items()},sort_keys=True,indent=2).encode()
+    check(digest(code['managed.json'])==cfg['inventory'],'portable file inventory')
+    with zipfile.ZipFile(destination,'w',zipfile.ZIP_DEFLATED) as z:
+        for n,b in sorted(code.items()):z.writestr(n,b)
+    print('Public resources and update inventory OK',v)
 def build():
     check(os.name=='nt','Windows required')
     source=Path('portable/application.zip')
@@ -22,6 +57,9 @@ def build():
     out.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory() as td:
         folder=Path(td).resolve()
+        package=folder/'clean.zip'
+        assemble(source,package)
+        source=package
         runtime=folder/'runtime.zip'
         with runtime.open('wb') as f:
             for part in sorted(Path('dependencies/runtime-parts').glob('*.part')):
@@ -68,10 +106,10 @@ print('Clean UI and update page OK',c.VERSION)""")
 assert c.latest() is None
 print('Anonymous check OK',c.REPO,c.VERSION)""")
         for script in ('test_update.pyc','selftest.pyc','quality18.pyc'):run(script)
-        if v=='21.0.0':
-            old=folder/'Version 20'
-            original=Path('payload/BinariumAssistant-v20.0.1-app.zip')
-            check(sha(original)=='b9729acbaa7d8827023f9821ccc3109d5531d245b6327249eaf1769e6805bdb2','old payload')
+        if v=='22.0.0':
+            old=folder/'Version 21'
+            original=Path('payload/BinariumAssistant-v21.0.0-app.zip')
+            check(sha(original)=='5683993673a70004a9ea434784700a8a43aa33c724f8df85d32c0d7870e278ef','old payload')
             with zipfile.ZipFile(original) as archive:
                 archive.extractall(old)
             registry=json.loads((old/'managed.json').read_bytes())
@@ -83,12 +121,12 @@ print('Anonymous check OK',c.REPO,c.VERSION)""")
             (old/'managed.json').write_bytes(json.dumps(registry,sort_keys=True,indent=2).encode())
             (app/'runtime').rename(old/'runtime')
             app=old
-            env.update(LOCALAPPDATA=str(folder/'clean20'),TCL_LIBRARY=str(old/'runtime/tcl/tcl8.6'),
+            env.update(LOCALAPPDATA=str(folder/'clean21'),TCL_LIBRARY=str(old/'runtime/tcl/tcl8.6'),
                        TK_LIBRARY=str(old/'runtime/tcl/tk8.6'))
             run('-c',"""import update_worker as w,json,sys
 from journal import Journal
 from pathlib import Path
-assert w.VERSION=='20.0.1'
+assert w.VERSION=='21.0.0'
 w.DATA.mkdir(parents=True,exist_ok=True)
 j=Journal(w.DATA)
 j.db.close()
@@ -100,12 +138,12 @@ new=w.unpack(w.ROOT,b,m)
 settings=w.DATA/'settings.json'
 settings.write_bytes(b'{"rotation":10}')
 w.transaction(w.ROOT,w.STORE,w.DATA,new)
-assert w.current(w.ROOT)['release.txt'].strip()==b'21.0.0'
+assert w.current(w.ROOT)['release.txt'].strip()==b'22.0.0'
 assert settings.read_bytes()==b'{"rotation":10}'
 assert w.load_copy(w.ROOT,w.STORE/'previous/app')==initial
-print('Windows verified upgrade 20.0.1 -> 21.0.0 OK')""",str(root/'payload'))
+print('Windows verified upgrade 21.0.0 -> 22.0.0 OK')""",str(root/'payload'))
             run('-c',"""import desktop, tkinter as tk, update_worker as w
-assert w.VERSION=='21.0.0'
+assert w.VERSION=='22.0.0'
 root=tk.Tk()
 ui=desktop.App(root)
 ui.updates.handle('upd-open')
