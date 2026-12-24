@@ -68,6 +68,54 @@ print('Clean UI and update page OK',c.VERSION)""")
 assert c.latest() is None
 print('Anonymous check OK',c.REPO,c.VERSION)""")
         for script in ('test_update.pyc','selftest.pyc','quality18.pyc'):run(script)
+        if v=='21.0.0':
+            old=folder/'Version 20'
+            original=Path('payload/BinariumAssistant-v20.0.1-app.zip')
+            check(sha(original)=='b9729acbaa7d8827023f9821ccc3109d5531d245b6327249eaf1769e6805bdb2','old payload')
+            with zipfile.ZipFile(original) as archive:
+                archive.extractall(old)
+            registry=json.loads((old/'managed.json').read_bytes())
+            for name in registry:
+                if not (old/name).exists():
+                    (old/name).parent.mkdir(parents=True,exist_ok=True)
+                    shutil.copyfile(app/name,old/name)
+                    registry[name]=sha(old/name)
+            (old/'managed.json').write_bytes(json.dumps(registry,sort_keys=True,indent=2).encode())
+            (app/'runtime').rename(old/'runtime')
+            app=old
+            env.update(LOCALAPPDATA=str(folder/'clean20'),TCL_LIBRARY=str(old/'runtime/tcl/tcl8.6'),
+                       TK_LIBRARY=str(old/'runtime/tcl/tk8.6'))
+            run('-c',"""import update_worker as w,json,sys
+from journal import Journal
+from pathlib import Path
+assert w.VERSION=='20.0.1'
+w.DATA.mkdir(parents=True,exist_ok=True)
+j=Journal(w.DATA)
+j.db.close()
+initial=w.current(w.ROOT)
+folder=Path(sys.argv[1])
+m=json.loads((folder/'update.json').read_bytes())
+b=(folder/m['asset']).read_bytes()
+new=w.unpack(w.ROOT,b,m)
+settings=w.DATA/'settings.json'
+settings.write_bytes(b'{"rotation":10}')
+w.transaction(w.ROOT,w.STORE,w.DATA,new)
+assert w.current(w.ROOT)['release.txt'].strip()==b'21.0.0'
+assert settings.read_bytes()==b'{"rotation":10}'
+assert w.load_copy(w.ROOT,w.STORE/'previous/app')==initial
+print('Windows verified upgrade 20.0.1 -> 21.0.0 OK')""",str(root/'payload'))
+            run('-c',"""import desktop, tkinter as tk, update_worker as w
+assert w.VERSION=='21.0.0'
+root=tk.Tk()
+ui=desktop.App(root)
+ui.updates.handle('upd-open')
+ui.updates.handle('upd-show')
+ui.paint()
+root.update_idletasks()
+assert ui.updates.v['dialog'] and not ui.v['running'] and not ui.v['real'] and not ui.v['demo']
+assert ui.updates.v['rollback']
+ui.close()
+print('Updated UI and backup OK')""")
         # Exercise the separate repair archive in an isolated installation, before publishing.
         repair=out/f'BinariumAssistant-{tag}-FixUpdate.zip'
         if v=='20.0.1' and repair.exists():
