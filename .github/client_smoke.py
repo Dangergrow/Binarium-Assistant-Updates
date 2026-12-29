@@ -14,7 +14,14 @@ with tempfile.TemporaryDirectory() as td:
     import update_client as client
     assert client.VERSION==meta['version']
     assert client.latest() is None
-    client.VERSION='23.0.0'
+    original=Path('payload/BinariumAssistant-v23.1.0-app.zip')
+    assert hashlib.sha256(original.read_bytes()).hexdigest()=='cfe6e781b833164514d48228fa1e51708c4cad93e5bcd3a2a1f03ab5c27878d5'
+    with zipfile.ZipFile(original) as old:
+        for name in ('version.pyc','update_client.pyc'):
+            (root/name).write_bytes(old.read(name))
+    for module in ('version','update_client'):sys.modules.pop(module)
+    import update_client as client
+    assert client.VERSION=='23.1.0'
     info=client.latest()
     assert info[0]==meta and info[2]
     progress=[]

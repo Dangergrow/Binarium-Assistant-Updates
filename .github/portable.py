@@ -95,6 +95,10 @@ def build():
 w.current(w.ROOT)
 root=tk.Tk()
 ui=desktop.App(root)
+import results24
+ui.v.update(tab=9,report24=results24.report(w.DATA/'trades.sqlite','demo',7))
+ui.paint()
+root.update_idletasks()
 ui.v['tab']=8
 ui.paint()
 root.update_idletasks()
@@ -110,10 +114,10 @@ print('Clean UI and update page OK',c.VERSION)""")
 assert c.latest() is None
 print('Anonymous check OK',c.REPO,c.VERSION)""")
         for script in ('test_update.pyc','selftest.pyc','quality18.pyc'):run(script)
-        if v=='23.1.0':
+        if v=='24.0.0':
             old=folder/'Version 23'
-            original=Path('payload/BinariumAssistant-v23.0.0-app.zip')
-            check(sha(original)=='2877fa88278802145bce5cb89e387dd2c120886977df11db7cf9ecb7a2f0242c','old payload')
+            original=Path('payload/BinariumAssistant-v23.1.0-app.zip')
+            check(sha(original)=='cfe6e781b833164514d48228fa1e51708c4cad93e5bcd3a2a1f03ab5c27878d5','old payload')
             with zipfile.ZipFile(original) as archive:
                 archive.extractall(old)
             registry=json.loads((old/'managed.json').read_bytes())
@@ -130,7 +134,7 @@ print('Anonymous check OK',c.REPO,c.VERSION)""")
             run('-c',"""import update_worker as w,json,sys
 from journal import Journal
 from pathlib import Path
-assert w.VERSION=='23.0.0'
+assert w.VERSION=='23.1.0'
 w.DATA.mkdir(parents=True,exist_ok=True)
 j=Journal(w.DATA)
 with j.db:
@@ -144,18 +148,22 @@ new=w.unpack(w.ROOT,b,m)
 settings=w.DATA/'settings.json'
 settings.write_bytes(b'{"rotation":10}')
 w.transaction(w.ROOT,w.STORE,w.DATA,new)
-assert w.current(w.ROOT)['release.txt'].strip()==b'23.1.0'
+assert w.current(w.ROOT)['release.txt'].strip()==b'24.0.0'
 assert settings.read_bytes()==b'{"rotation":10}'
 assert w.load_copy(w.ROOT,w.STORE/'previous/app')==initial
 j=Journal(w.DATA)
 assert j.db.execute("SELECT cut FROM anchor20 WHERE kind='backup'").fetchone()[0]==42
 assert j.db.execute('PRAGMA integrity_check').fetchone()[0]=='ok'
 j.db.close()
-print('Windows verified upgrade 23.0.0 -> 23.1.0 OK')""",str(root/'payload'))
+print('Windows verified upgrade 23.1.0 -> 24.0.0 OK')""",str(root/'payload'))
             run('-c',"""import desktop, tkinter as tk, update_worker as w
-assert w.VERSION=='23.1.0'
+assert w.VERSION=='24.0.0'
 root=tk.Tk()
 ui=desktop.App(root)
+import results24
+ui.v.update(tab=9,report24=results24.report(w.DATA/'trades.sqlite','demo',7))
+ui.paint()
+root.update_idletasks()
 ui.v['tab']=8
 ui.paint()
 root.update_idletasks()
