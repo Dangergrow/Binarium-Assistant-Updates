@@ -55,3 +55,19 @@ jobs:
           $python = Get-ChildItem "$env:RUNNER_TOOL_CACHE\Python\3.12.*\x64\python.exe" | Select-Object -First 1
           if (-not $python) { throw 'CPython 3.12 missing' }
           & $python.FullName -I .github/client_smoke.py
+  retain_latest:
+    needs: [publish, client]
+    if: github.repository == 'Dangergrow/Binarium-Assistant-Updates' && github.ref == 'refs/heads/main' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: python3 .github/test_retention.py
+      - name: Retain verified latest Binarium release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/retention.py

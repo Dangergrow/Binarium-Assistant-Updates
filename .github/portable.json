@@ -1,7 +1,7 @@
 {
-  "version": "23.0.0",
+  "version": "23.1.0",
   "runtime_commit": "3cffec48d3e897037d748c376be7653ac1f33c4b",
   "runtime": "709955d79d788e69dd6db02aa7c74bdf798a9b17f4248fde2281c03bac9b6862",
-  "application": "1382b7d285aabb0b7212bfe45ea5a47c6de1a7431fbbfdb444c5a716a2b4f2df",
-  "inventory": "20917cccb01af5995091bdaa2d9fbc31378ed17b7f07f1cb67cbc5f7256b6a6a"
+  "application": "b7461f750b36ccd4ba6c70045def84cca50ff7abbe2b6285aac8944861930443",
+  "inventory": "478fd9ff70a1ac0d330424437d4f7c479a583a950fd56c39f07ce038a2e1a2e1"
 }
